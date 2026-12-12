@@ -1,0 +1,955 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wele.local/schemas/api.schema.json",
+  "title": "WeLe REST and SSE contract (I6)",
+  "description": "Request and response bodies for /api/v1 and the SSE stream. Shares definitions with the data-contract schemas through their $id (https://wele.local/schemas/). Phase 4, accepted 2026-11-04 (ADR-0009). watch_folder and qa_partial were added in Phase 5 (ADR-0010, ADR-0011). The setup, backup and diagnostics bodies were added for I21–I23 (ADR-0012).",
+  "$defs": {
+    "NullableUuid": {
+      "oneOf": [{ "$ref": "common.schema.json#/$defs/uuid" }, { "type": "null" }]
+    },
+    "NullableTimestamp": {
+      "oneOf": [{ "$ref": "common.schema.json#/$defs/utc_timestamp" }, { "type": "null" }]
+    },
+    "ErrorInfo": {
+      "type": "object",
+      "required": ["code", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "string", "pattern": "^E_[A-Z_]+$" },
+        "message": { "type": "string" },
+        "stage": { "type": ["string", "null"] },
+        "retryable": { "type": "boolean" },
+        "details": { "type": "object" }
+      }
+    },
+    "NullableError": {
+      "oneOf": [{ "$ref": "#/$defs/ErrorInfo" }, { "type": "null" }]
+    },
+    "Error": {
+      "type": "object",
+      "required": ["error"],
+      "additionalProperties": false,
+      "properties": { "error": { "$ref": "#/$defs/ErrorInfo" } }
+    },
+    "ServiceState": {
+      "type": "object",
+      "required": ["status"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["ok", "unavailable"] },
+        "detail": { "type": ["string", "null"] }
+      }
+    },
+    "Health": {
+      "type": "object",
+      "required": ["status", "version", "pipeline_version", "services", "offline_guard", "disk_free_bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["ok", "degraded", "down"] },
+        "version": { "type": "string" },
+        "pipeline_version": { "$ref": "common.schema.json#/$defs/pipeline_version" },
+        "services": {
+          "type": "object",
+          "required": ["sqlite", "qdrant", "ollama", "ffmpeg", "gpu"],
+          "additionalProperties": false,
+          "properties": {
+            "sqlite": { "$ref": "#/$defs/ServiceState" },
+            "qdrant": { "$ref": "#/$defs/ServiceState" },
+            "ollama": { "$ref": "#/$defs/ServiceState" },
+            "ffmpeg": { "$ref": "#/$defs/ServiceState" },
+            "gpu": { "$ref": "#/$defs/ServiceState" }
+          }
+        },
+        "offline_guard": {
+          "type": "object",
+          "required": ["enabled", "last_self_test_at", "blocked_last_24h"],
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "last_self_test_at": { "$ref": "#/$defs/NullableTimestamp" },
+            "blocked_last_24h": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "disk_free_bytes": { "type": "integer", "minimum": 0 },
+        "loaded_cpu_models": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "GpuStatus": {
+      "type": "object",
+      "required": ["name", "vram_total_mb", "vram_used_mb", "temperature_c", "throttled", "throttle_reasons", "lease"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "vram_total_mb": { "type": "integer", "minimum": 0 },
+        "vram_used_mb": { "type": "integer", "minimum": 0 },
+        "temperature_c": { "type": ["number", "null"] },
+        "throttled": { "type": "boolean" },
+        "throttle_reasons": { "type": "array", "items": { "type": "string" } },
+        "lease": {
+          "type": "object",
+          "required": ["holder_kind", "purpose", "since", "waiting"],
+          "additionalProperties": false,
+          "properties": {
+            "holder_kind": { "enum": ["worker", "api", null] },
+            "purpose": { "type": ["string", "null"] },
+            "since": { "$ref": "#/$defs/NullableTimestamp" },
+            "waiting": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "ModelInfo": {
+      "type": "object",
+      "required": ["model_key", "role", "provider", "model_id", "revision", "precision", "active"],
+      "additionalProperties": false,
+      "properties": {
+        "model_key": { "type": "string" },
+        "role": { "enum": ["vad", "lid", "asr", "ocr", "vlm", "mt", "embed", "query_lid", "rerank"] },
+        "provider": { "type": "string" },
+        "model_id": { "type": "string" },
+        "revision": { "type": "string" },
+        "precision": { "type": ["string", "null"] },
+        "active": { "type": "boolean" }
+      }
+    },
+    "Settings": {
+      "type": "object",
+      "required": ["foreign_models_policy", "near_duplicate_threshold", "storage_budget_gb", "storage_warn_pct", "archive_root", "romanized_answers", "rerank_enabled", "offline_guard_enabled", "voice_auto_send", "watch_folder", "backup_folder", "backup_time", "backup_keep", "qa_history_days", "backup_include_media", "ui_locale"],
+      "additionalProperties": false,
+      "properties": {
+        "foreign_models_policy": { "enum": ["evict", "wait"] },
+        "near_duplicate_threshold": { "type": "number", "minimum": 0.8, "maximum": 0.98 },
+        "storage_budget_gb": { "type": ["integer", "null"], "minimum": 10 },
+        "storage_warn_pct": { "type": "integer", "minimum": 50, "maximum": 99 },
+        "archive_root": { "type": ["string", "null"], "maxLength": 240 },
+        "romanized_answers": { "enum": ["native", "latin"] },
+        "rerank_enabled": { "type": "boolean" },
+        "offline_guard_enabled": { "type": "boolean" },
+        "voice_auto_send": { "type": "boolean" },
+        "watch_folder": { "type": ["string", "null"], "maxLength": 240 },
+        "backup_folder": { "type": ["string", "null"], "maxLength": 240 },
+        "backup_time": { "type": ["string", "null"], "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "backup_keep": { "type": "integer", "minimum": 1, "maximum": 30 },
+        "qa_history_days": { "description": "ADR-0023: finished questions older than this many days are deleted; null keeps them forever", "type": ["integer", "null"], "enum": [90, 365, null] },
+        "backup_include_media": { "description": "ADR-0026: backups also hold each video's original", "type": "boolean" },
+        "ui_locale": { "description": "ADR-0028: the interface language; null follows the browser", "type": ["string", "null"], "enum": ["en", "hi", "ta", "ml", null] }
+      }
+    },
+    "SettingsPatch": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "foreign_models_policy": { "$ref": "#/$defs/Settings/properties/foreign_models_policy" },
+        "near_duplicate_threshold": { "$ref": "#/$defs/Settings/properties/near_duplicate_threshold" },
+        "storage_budget_gb": { "$ref": "#/$defs/Settings/properties/storage_budget_gb" },
+        "storage_warn_pct": { "$ref": "#/$defs/Settings/properties/storage_warn_pct" },
+        "archive_root": { "$ref": "#/$defs/Settings/properties/archive_root" },
+        "romanized_answers": { "$ref": "#/$defs/Settings/properties/romanized_answers" },
+        "rerank_enabled": { "$ref": "#/$defs/Settings/properties/rerank_enabled" },
+        "offline_guard_enabled": { "$ref": "#/$defs/Settings/properties/offline_guard_enabled" },
+        "voice_auto_send": { "$ref": "#/$defs/Settings/properties/voice_auto_send" },
+        "watch_folder": { "$ref": "#/$defs/Settings/properties/watch_folder" },
+        "backup_folder": { "$ref": "#/$defs/Settings/properties/backup_folder" },
+        "backup_time": { "$ref": "#/$defs/Settings/properties/backup_time" },
+        "backup_keep": { "$ref": "#/$defs/Settings/properties/backup_keep" },
+        "qa_history_days": { "$ref": "#/$defs/Settings/properties/qa_history_days" },
+        "backup_include_media": { "$ref": "#/$defs/Settings/properties/backup_include_media" },
+        "ui_locale": { "$ref": "#/$defs/Settings/properties/ui_locale" }
+      }
+    },
+    "IntakeCreate": {
+      "type": "object",
+      "required": ["source_type", "filename", "size_bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "source_type": { "enum": ["upload", "bundle"] },
+        "filename": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "size_bytes": { "type": "integer", "minimum": 1 },
+        "mime_type": { "type": ["string", "null"] }
+      }
+    },
+    "YoutubeIntakeCreate": {
+      "type": "object",
+      "required": ["url"],
+      "additionalProperties": false,
+      "properties": { "url": { "type": "string", "format": "uri", "maxLength": 2048 } }
+    },
+    "Intake": {
+      "type": "object",
+      "required": ["intake_id", "source_type", "filename", "source_url", "size_bytes", "bytes_received", "chunk_size_bytes", "state", "video_id", "job_id", "error", "created_at", "expires_at"],
+      "additionalProperties": false,
+      "properties": {
+        "intake_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "source_type": { "enum": ["upload", "youtube", "bundle", "watch_folder"] },
+        "filename": { "type": ["string", "null"] },
+        "source_url": { "type": ["string", "null"] },
+        "size_bytes": { "type": ["integer", "null"] },
+        "bytes_received": { "type": "integer", "minimum": 0 },
+        "chunk_size_bytes": { "type": "integer", "minimum": 1 },
+        "state": { "enum": ["receiving", "downloading", "verifying", "registered", "duplicate", "aborted", "expired", "failed"] },
+        "video_id": { "$ref": "#/$defs/NullableUuid" },
+        "job_id": { "$ref": "#/$defs/NullableUuid" },
+        "error": { "$ref": "#/$defs/NullableError" },
+        "created_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+        "expires_at": { "$ref": "#/$defs/NullableTimestamp" }
+      }
+    },
+    "IntakePage": {
+      "type": "object",
+      "required": ["items", "next_cursor"],
+      "additionalProperties": false,
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/Intake" } },
+        "next_cursor": { "type": ["string", "null"] }
+      }
+    },
+    "ChunkAck": {
+      "type": "object",
+      "required": ["bytes_received"],
+      "additionalProperties": false,
+      "properties": { "bytes_received": { "type": "integer", "minimum": 0 } }
+    },
+    "IntakeCompletion": {
+      "type": "object",
+      "required": ["intake_id", "state", "video_id", "job_id", "duplicate_of"],
+      "additionalProperties": false,
+      "properties": {
+        "intake_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "state": { "enum": ["registered", "duplicate", "importing"] },
+        "video_id": { "$ref": "#/$defs/NullableUuid" },
+        "job_id": { "$ref": "#/$defs/NullableUuid" },
+        "duplicate_of": { "oneOf": [{ "$ref": "#/$defs/VideoSummary" }, { "type": "null" }] }
+      }
+    },
+    "JobType": {
+      "enum": ["youtube_fetch", "ingest", "rerun_stage", "reindex", "translate_transcript", "bundle_export", "bundle_import", "storage_reclaim", "model_setup", "backup"]
+    },
+    "JobStatus": {
+      "enum": ["queued", "running", "awaiting_input", "succeeded", "failed", "cancelled"]
+    },
+    "NullableStage": {
+      "oneOf": [{ "$ref": "common.schema.json#/$defs/stage" }, { "type": "null" }]
+    },
+    "ActiveJob": {
+      "type": "object",
+      "required": ["job_id", "job_type", "status", "current_stage", "progress", "eta_s", "waiting_for_gpu"],
+      "additionalProperties": false,
+      "properties": {
+        "job_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "job_type": { "$ref": "#/$defs/JobType" },
+        "status": { "$ref": "#/$defs/JobStatus" },
+        "current_stage": { "$ref": "#/$defs/NullableStage" },
+        "progress": { "$ref": "common.schema.json#/$defs/probability" },
+        "eta_s": { "type": ["number", "null"], "minimum": 0 },
+        "waiting_for_gpu": { "type": "boolean" }
+      }
+    },
+    "NearDuplicate": {
+      "type": "object",
+      "required": ["matched_video_id", "matched_title", "similarity"],
+      "additionalProperties": false,
+      "properties": {
+        "matched_video_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "matched_title": { "type": "string" },
+        "similarity": { "$ref": "common.schema.json#/$defs/probability" }
+      }
+    },
+    "VideoSummary": {
+      "type": "object",
+      "required": ["video_id", "title", "status", "progress", "duration_s", "primary_language", "languages", "source_type", "poster_url", "created_at", "ready_at", "chapters_ready", "needs_input", "active_job", "last_error"],
+      "additionalProperties": false,
+      "properties": {
+        "video_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "title": { "type": "string" },
+        "status": { "$ref": "common.schema.json#/$defs/video_status" },
+        "progress": { "$ref": "common.schema.json#/$defs/probability" },
+        "duration_s": { "type": ["number", "null"], "minimum": 0 },
+        "primary_language": { "oneOf": [{ "$ref": "common.schema.json#/$defs/language" }, { "type": "null" }] },
+        "languages": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/single_language" } },
+        "source_type": { "enum": ["upload", "youtube"] },
+        "poster_url": { "type": ["string", "null"] },
+        "created_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+        "ready_at": { "$ref": "#/$defs/NullableTimestamp" },
+        "chapters_ready": { "type": "boolean" },
+        "needs_input": { "oneOf": [{ "$ref": "#/$defs/NearDuplicate" }, { "type": "null" }] },
+        "active_job": { "oneOf": [{ "$ref": "#/$defs/ActiveJob" }, { "type": "null" }] },
+        "last_error": { "$ref": "#/$defs/NullableError" },
+        "resume_s": { "description": "ADR-0025: where the learner stopped, in seconds; null when never watched", "type": ["number", "null"], "minimum": 0 },
+        "resume_at": { "description": "ADR-0025: when the position was saved", "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "VideoPage": {
+      "type": "object",
+      "required": ["items", "next_cursor"],
+      "additionalProperties": false,
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/VideoSummary" } },
+        "next_cursor": { "type": ["string", "null"] }
+      }
+    },
+    "VideoDetail": {
+      "type": "object",
+      "required": ["video", "media", "counts", "storage_bytes", "pipeline_version"],
+      "additionalProperties": false,
+      "properties": {
+        "video": { "$ref": "#/$defs/VideoSummary" },
+        "media": {
+          "type": "object",
+          "required": ["original_filename", "size_bytes", "container", "video_codec", "audio_codec", "width", "height", "fps", "has_audio", "playback_strategy", "play_url", "original_location"],
+          "additionalProperties": false,
+          "properties": {
+            "original_filename": { "type": "string" },
+            "size_bytes": { "type": "integer", "minimum": 1 },
+            "container": { "type": ["string", "null"] },
+            "video_codec": { "type": ["string", "null"] },
+            "audio_codec": { "type": ["string", "null"] },
+            "width": { "type": ["integer", "null"] },
+            "height": { "type": ["integer", "null"] },
+            "fps": { "type": ["number", "null"] },
+            "has_audio": { "type": ["boolean", "null"] },
+            "playback_strategy": { "enum": ["original", "remux", "transcode", null] },
+            "play_url": { "type": ["string", "null"] },
+            "original_location": { "enum": ["local", "archive"] }
+          }
+        },
+        "counts": {
+          "type": "object",
+          "required": ["segments", "frames", "records"],
+          "additionalProperties": false,
+          "properties": {
+            "segments": { "type": "integer", "minimum": 0 },
+            "frames": { "type": "integer", "minimum": 0 },
+            "records": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "storage_bytes": { "type": "integer", "minimum": 0 },
+        "pipeline_version": { "type": ["string", "null"] }
+      }
+    },
+    "VideoPatch": {
+      "type": "object",
+      "required": ["title"],
+      "additionalProperties": false,
+      "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 200 } }
+    },
+    "NearDuplicateDecision": {
+      "type": "object",
+      "required": ["decision"],
+      "additionalProperties": false,
+      "properties": { "decision": { "enum": ["keep_both", "skip"] } }
+    },
+    "ReprocessRequest": {
+      "type": "object",
+      "required": ["from_stage"],
+      "additionalProperties": false,
+      "properties": { "from_stage": { "$ref": "common.schema.json#/$defs/stage" } }
+    },
+    "Job": {
+      "type": "object",
+      "required": ["job_id", "job_type", "video_id", "intake_id", "status", "priority", "attempt", "current_stage", "progress", "eta_s", "error", "created_at", "started_at", "finished_at"],
+      "additionalProperties": false,
+      "properties": {
+        "job_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "job_type": { "$ref": "#/$defs/JobType" },
+        "video_id": { "$ref": "#/$defs/NullableUuid" },
+        "intake_id": { "$ref": "#/$defs/NullableUuid" },
+        "status": { "$ref": "#/$defs/JobStatus" },
+        "priority": { "type": "integer" },
+        "attempt": { "type": "integer", "minimum": 1 },
+        "current_stage": { "$ref": "#/$defs/NullableStage" },
+        "progress": { "$ref": "common.schema.json#/$defs/probability" },
+        "eta_s": { "type": ["number", "null"], "minimum": 0 },
+        "error": { "$ref": "#/$defs/NullableError" },
+        "created_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+        "started_at": { "$ref": "#/$defs/NullableTimestamp" },
+        "finished_at": { "$ref": "#/$defs/NullableTimestamp" }
+      }
+    },
+    "JobPage": {
+      "type": "object",
+      "required": ["items", "next_cursor"],
+      "additionalProperties": false,
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/Job" } },
+        "next_cursor": { "type": ["string", "null"] }
+      }
+    },
+    "JobStage": {
+      "type": "object",
+      "required": ["stage", "attempt", "status", "items_done", "items_total", "duration_ms", "lease_wait_ms", "peak_vram_mb", "gpu_temp_max_c", "gpu_throttled", "reused", "error"],
+      "additionalProperties": false,
+      "properties": {
+        "stage": { "$ref": "common.schema.json#/$defs/stage" },
+        "attempt": { "type": "integer", "minimum": 1 },
+        "status": { "enum": ["pending", "running", "succeeded", "failed", "skipped"] },
+        "items_done": { "type": ["integer", "null"], "minimum": 0 },
+        "items_total": { "type": ["integer", "null"], "minimum": 0 },
+        "duration_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "lease_wait_ms": { "type": "integer", "minimum": 0 },
+        "peak_vram_mb": { "type": ["integer", "null"], "minimum": 0 },
+        "gpu_temp_max_c": { "type": ["number", "null"] },
+        "gpu_throttled": { "type": "boolean" },
+        "reused": { "type": "boolean" },
+        "error": { "$ref": "#/$defs/NullableError" }
+      }
+    },
+    "JobDetail": {
+      "type": "object",
+      "required": ["job", "stages"],
+      "additionalProperties": false,
+      "properties": {
+        "job": { "$ref": "#/$defs/Job" },
+        "stages": { "type": "array", "items": { "$ref": "#/$defs/JobStage" } }
+      }
+    },
+    "TranscriptSegment": {
+      "type": "object",
+      "required": ["segment_id", "start", "end", "start_hms", "language", "script", "text", "source_text", "corrected", "confidence"],
+      "additionalProperties": false,
+      "properties": {
+        "segment_id": { "$ref": "common.schema.json#/$defs/segment_id" },
+        "start": { "$ref": "common.schema.json#/$defs/seconds" },
+        "end": { "$ref": "common.schema.json#/$defs/seconds" },
+        "start_hms": { "$ref": "common.schema.json#/$defs/hms" },
+        "language": { "$ref": "common.schema.json#/$defs/language" },
+        "script": { "$ref": "common.schema.json#/$defs/script" },
+        "text": { "type": "string" },
+        "source_text": { "type": ["string", "null"] },
+        "corrected": { "type": "boolean" },
+        "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+      }
+    },
+    "Transcript": {
+      "type": "object",
+      "required": ["video_id", "view", "status", "job_id", "segments"],
+      "additionalProperties": false,
+      "properties": {
+        "video_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "view": { "enum": ["orig", "en", "hi", "ta", "ml"] },
+        "status": { "enum": ["ready", "translating"] },
+        "job_id": { "$ref": "#/$defs/NullableUuid" },
+        "segments": { "type": "array", "items": { "$ref": "#/$defs/TranscriptSegment" } }
+      }
+    },
+    "SegmentCorrection": {
+      "type": "object",
+      "required": ["text"],
+      "additionalProperties": false,
+      "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 2000 } }
+    },
+    "SegmentCorrectionResult": {
+      "type": "object",
+      "required": ["segment_id", "text", "warnings", "job_id"],
+      "additionalProperties": false,
+      "properties": {
+        "segment_id": { "$ref": "common.schema.json#/$defs/segment_id" },
+        "text": { "type": "string" },
+        "warnings": { "type": "array", "items": { "enum": ["script_mismatch"] } },
+        "job_id": { "$ref": "common.schema.json#/$defs/uuid" }
+      }
+    },
+    "SegmentCorrectionList": {
+      "type": "object",
+      "required": ["video_id", "corrections"],
+      "additionalProperties": false,
+      "properties": {
+        "video_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "corrections": {
+          "type": "array",
+          "items": { "$ref": "stage_artifacts.schema.json#/$defs/asr_corrections/properties/corrections/items" }
+        }
+      }
+    },
+    "FrameSummary": {
+      "type": "object",
+      "required": ["frame_id", "span_start", "span_end", "start_hms", "end_hms", "visual_kind", "thumb_url", "image_url", "has_ocr"],
+      "additionalProperties": false,
+      "properties": {
+        "frame_id": { "$ref": "common.schema.json#/$defs/frame_id" },
+        "span_start": { "$ref": "common.schema.json#/$defs/seconds" },
+        "span_end": { "$ref": "common.schema.json#/$defs/seconds" },
+        "start_hms": { "$ref": "common.schema.json#/$defs/hms" },
+        "end_hms": { "$ref": "common.schema.json#/$defs/hms" },
+        "visual_kind": { "$ref": "common.schema.json#/$defs/visual_kind" },
+        "thumb_url": { "type": "string" },
+        "image_url": { "type": "string" },
+        "has_ocr": { "type": "boolean" }
+      }
+    },
+    "FrameList": {
+      "type": "object",
+      "required": ["video_id", "frames"],
+      "additionalProperties": false,
+      "properties": {
+        "video_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "frames": { "type": "array", "items": { "$ref": "#/$defs/FrameSummary" } }
+      }
+    },
+    "FrameDetail": {
+      "type": "object",
+      "required": ["frame", "description_en", "quoted_terms", "code_text", "ocr", "spoken_context_en"],
+      "additionalProperties": false,
+      "properties": {
+        "frame": { "$ref": "#/$defs/FrameSummary" },
+        "description_en": { "type": "string" },
+        "quoted_terms": { "type": "array", "items": { "type": "string" } },
+        "code_text": { "type": ["string", "null"] },
+        "ocr": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["engine", "language", "script", "text", "lines"],
+              "additionalProperties": false,
+              "properties": {
+                "engine": { "enum": ["surya", "tesseract"] },
+                "language": { "$ref": "common.schema.json#/$defs/language" },
+                "script": { "$ref": "common.schema.json#/$defs/script" },
+                "text": { "type": "string" },
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["text", "bbox"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "text": { "type": "string" },
+                      "bbox": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "spoken_context_en": { "type": ["string", "null"] }
+      }
+    },
+    "Chapter": {
+      "type": "object",
+      "required": ["chapter_id", "start", "end", "start_hms", "title", "summary", "frame_ids"],
+      "additionalProperties": false,
+      "properties": {
+        "chapter_id": { "type": "string", "pattern": "^ch_[0-9]{3,}$" },
+        "start": { "$ref": "common.schema.json#/$defs/seconds" },
+        "end": { "$ref": "common.schema.json#/$defs/seconds" },
+        "start_hms": { "$ref": "common.schema.json#/$defs/hms" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "frame_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/frame_id" } }
+      }
+    },
+    "Chapters": {
+      "type": "object",
+      "required": ["video_id", "language", "video_summary", "chapters"],
+      "additionalProperties": false,
+      "properties": {
+        "video_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "language": { "$ref": "common.schema.json#/$defs/single_language" },
+        "video_summary": { "type": "string" },
+        "chapters": { "type": "array", "items": { "$ref": "#/$defs/Chapter" } }
+      }
+    },
+    "VoiceQuestionResult": {
+      "type": "object",
+      "required": ["text", "language", "script", "duration_s", "engine"],
+      "additionalProperties": false,
+      "properties": {
+        "text": { "type": "string", "minLength": 1 },
+        "language": { "$ref": "common.schema.json#/$defs/single_language" },
+        "script": { "$ref": "common.schema.json#/$defs/script" },
+        "duration_s": { "type": "number", "minimum": 0, "maximum": 30 },
+        "engine": { "enum": ["whisper", "indicconformer"] }
+      }
+    },
+    "QaTurnCreate": {
+      "type": "object",
+      "required": ["scope", "question_text", "question_mode"],
+      "additionalProperties": false,
+      "properties": {
+        "scope": { "enum": ["video", "library"] },
+        "video_id": { "$ref": "#/$defs/NullableUuid" },
+        "question_text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "question_mode": { "enum": ["typed", "voice"] },
+        "playback_time_s": { "type": ["number", "null"], "minimum": 0 },
+        "language_pin": { "oneOf": [{ "$ref": "common.schema.json#/$defs/single_language" }, { "type": "null" }] },
+        "deep_mode": { "type": "boolean", "default": false },
+        "look_closer_frame_id": { "oneOf": [{ "$ref": "common.schema.json#/$defs/frame_id" }, { "type": "null" }] }
+      },
+      "if": { "properties": { "scope": { "const": "video" } } },
+      "then": {
+        "required": ["video_id"],
+        "properties": { "video_id": { "$ref": "common.schema.json#/$defs/uuid" } }
+      }
+    },
+    "Citation": {
+      "type": "object",
+      "required": ["key", "kind", "video_id", "video_title", "record_id", "chapter_id", "content_type", "start", "end", "start_hms", "end_hms", "frame_id", "thumb_url", "segment_refs"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "pattern": "^E[0-9]+$" },
+        "kind": { "enum": ["record", "chapter"] },
+        "video_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "video_title": { "type": ["string", "null"] },
+        "record_id": { "$ref": "#/$defs/NullableUuid" },
+        "chapter_id": { "type": ["string", "null"] },
+        "content_type": { "oneOf": [{ "$ref": "common.schema.json#/$defs/content_type" }, { "type": "null" }] },
+        "start": { "$ref": "common.schema.json#/$defs/seconds" },
+        "end": { "$ref": "common.schema.json#/$defs/seconds" },
+        "start_hms": { "$ref": "common.schema.json#/$defs/hms" },
+        "end_hms": { "$ref": "common.schema.json#/$defs/hms" },
+        "frame_id": { "oneOf": [{ "$ref": "common.schema.json#/$defs/frame_id" }, { "type": "null" }] },
+        "thumb_url": { "type": ["string", "null"] },
+        "segment_refs": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/segment_id" } }
+      }
+    },
+    "AnswerSentence": {
+      "type": "object",
+      "required": ["text", "text_en", "citations"],
+      "additionalProperties": false,
+      "properties": {
+        "text": { "type": "string", "minLength": 1 },
+        "text_en": { "type": ["string", "null"] },
+        "citations": { "type": "array", "items": { "$ref": "#/$defs/Citation" }, "minItems": 1 },
+        "form": { "enum": ["text", "item", "step"], "description": "ADR-0020: a plain sentence, a bullet, or a numbered step. Absent means text" }
+      }
+    },
+    "Answer": {
+      "type": "object",
+      "required": ["language", "script", "translated", "sentences", "insufficient_evidence", "low_confidence", "suggestions"],
+      "additionalProperties": false,
+      "properties": {
+        "language": { "$ref": "common.schema.json#/$defs/single_language" },
+        "script": { "$ref": "common.schema.json#/$defs/script" },
+        "translated": { "type": "boolean" },
+        "sentences": { "type": "array", "items": { "$ref": "#/$defs/AnswerSentence" } },
+        "insufficient_evidence": { "type": "boolean" },
+        "low_confidence": { "type": "boolean" },
+        "suggestions": { "type": "array", "items": { "$ref": "#/$defs/Citation" } }
+      }
+    },
+    "QaTurn": {
+      "type": "object",
+      "required": ["turn_id", "scope", "video_id", "status", "question_text", "question_mode", "question_language", "question_script", "question_normalized", "intent", "deep_mode", "answer", "error", "model_ref", "latency_ms", "lease_wait_ms", "created_at"],
+      "additionalProperties": false,
+      "properties": {
+        "turn_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "scope": { "enum": ["video", "library"] },
+        "video_id": { "$ref": "#/$defs/NullableUuid" },
+        "status": { "enum": ["queued", "waiting_gpu", "retrieving", "answering", "translating", "completed", "failed"] },
+        "question_text": { "type": "string" },
+        "question_mode": { "enum": ["typed", "voice"] },
+        "question_language": { "oneOf": [{ "$ref": "common.schema.json#/$defs/single_language" }, { "type": "null" }] },
+        "question_script": { "oneOf": [{ "$ref": "common.schema.json#/$defs/script" }, { "type": "null" }] },
+        "question_normalized": { "type": ["string", "null"] },
+        "intent": { "type": ["object", "null"] },
+        "deep_mode": { "type": "boolean" },
+        "answer": { "oneOf": [{ "$ref": "#/$defs/Answer" }, { "type": "null" }] },
+        "error": { "$ref": "#/$defs/NullableError" },
+        "model_ref": { "type": ["string", "null"] },
+        "latency_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "lease_wait_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "created_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" }
+      }
+    },
+    "QuizCreate": {
+      "description": "ADR-0019: write quiz cards from a lecture; around_s asks about the moment near that time",
+      "type": "object",
+      "required": ["count"],
+      "additionalProperties": false,
+      "properties": {
+        "count": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "around_s": { "type": ["number", "null"], "minimum": 0 }
+      }
+    },
+    "QuizCard": {
+      "type": "object",
+      "required": ["card_id", "quiz_id", "video_id", "video_title", "language", "question", "answer", "citation", "created_at", "due_at", "step", "last_result"],
+      "additionalProperties": false,
+      "properties": {
+        "card_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "quiz_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "video_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "video_title": { "type": "string" },
+        "language": { "$ref": "common.schema.json#/$defs/single_language" },
+        "question": { "type": "string", "minLength": 1 },
+        "answer": { "type": "string", "minLength": 1 },
+        "citation": { "$ref": "#/$defs/Citation" },
+        "created_at": { "type": "string" },
+        "due_at": { "type": ["string", "null"], "description": "Null once the card is learned" },
+        "step": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "last_result": { "oneOf": [{ "enum": ["got_it", "not_yet"] }, { "type": "null" }] }
+      }
+    },
+    "Quiz": {
+      "type": "object",
+      "required": ["quiz_id", "video_id", "status", "cards", "error", "created_at"],
+      "additionalProperties": false,
+      "properties": {
+        "quiz_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "video_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "status": { "enum": ["queued", "running", "completed", "failed"] },
+        "cards": { "type": "array", "items": { "$ref": "#/$defs/QuizCard" } },
+        "error": { "oneOf": [{ "$ref": "#/$defs/ErrorInfo" }, { "type": "null" }] },
+        "created_at": { "type": "string" }
+      }
+    },
+    "QuizCardPage": {
+      "type": "object",
+      "required": ["items"],
+      "additionalProperties": false,
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/QuizCard" } }
+      }
+    },
+    "QuizReview": {
+      "type": "object",
+      "required": ["result"],
+      "additionalProperties": false,
+      "properties": {
+        "result": { "enum": ["got_it", "not_yet"] }
+      }
+    },
+    "VideoNote": {
+      "description": "ADR-0025: a learner's note pinned to a moment of a lecture",
+      "type": "object",
+      "required": ["note_id", "video_id", "t_seconds", "text", "quote", "thumb", "created_at", "updated_at"],
+      "additionalProperties": false,
+      "properties": {
+        "note_id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+        "video_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "t_seconds": { "type": "number", "minimum": 0 },
+        "text": { "type": "string", "maxLength": 2000 },
+        "quote": { "type": ["string", "null"], "maxLength": 2000 },
+        "thumb": { "type": ["string", "null"], "maxLength": 300 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "VideoNoteCreate": {
+      "description": "ADR-0025: note_id is optional; the browser sends its own so a repeated upload changes nothing",
+      "type": "object",
+      "required": ["t_seconds", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "note_id": { "$ref": "#/$defs/VideoNote/properties/note_id" },
+        "t_seconds": { "$ref": "#/$defs/VideoNote/properties/t_seconds" },
+        "text": { "$ref": "#/$defs/VideoNote/properties/text" },
+        "quote": { "$ref": "#/$defs/VideoNote/properties/quote" },
+        "thumb": { "$ref": "#/$defs/VideoNote/properties/thumb" }
+      }
+    },
+    "VideoNotePatch": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "t_seconds": { "$ref": "#/$defs/VideoNote/properties/t_seconds" },
+        "text": { "$ref": "#/$defs/VideoNote/properties/text" }
+      }
+    },
+    "VideoNotePage": {
+      "type": "object",
+      "required": ["items"],
+      "additionalProperties": false,
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/VideoNote" } }
+      }
+    },
+    "ResumeUpdate": {
+      "description": "ADR-0025: where the learner stopped",
+      "type": "object",
+      "required": ["resume_s"],
+      "additionalProperties": false,
+      "properties": {
+        "resume_s": { "type": "number", "minimum": 0 }
+      }
+    },
+    "QaTurnPage": {
+      "type": "object",
+      "required": ["items", "next_cursor"],
+      "additionalProperties": false,
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/QaTurn" } },
+        "next_cursor": { "type": ["string", "null"] }
+      }
+    },
+    "StorageSummary": {
+      "type": "object",
+      "required": ["budget_bytes", "used_bytes", "free_disk_bytes", "level", "by_class", "top_videos"],
+      "additionalProperties": false,
+      "properties": {
+        "budget_bytes": { "type": ["integer", "null"], "minimum": 0 },
+        "used_bytes": { "type": "integer", "minimum": 0 },
+        "free_disk_bytes": { "type": "integer", "minimum": 0 },
+        "level": { "enum": ["ok", "warn", "critical"] },
+        "by_class": {
+          "type": "object",
+          "required": ["source", "playback", "audio", "frames", "artifacts"],
+          "additionalProperties": false,
+          "properties": {
+            "source": { "type": "integer", "minimum": 0 },
+            "playback": { "type": "integer", "minimum": 0 },
+            "audio": { "type": "integer", "minimum": 0 },
+            "frames": { "type": "integer", "minimum": 0 },
+            "artifacts": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "top_videos": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": ["video_id", "title", "bytes"],
+            "additionalProperties": false,
+            "properties": {
+              "video_id": { "$ref": "common.schema.json#/$defs/uuid" },
+              "title": { "type": "string" },
+              "bytes": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "ReclaimAction": {
+      "enum": ["delete_superseded", "empty_temporary", "delete_asr_audio", "delete_remux_copies", "archive_originals"]
+    },
+    "ReclaimSuggestion": {
+      "type": "object",
+      "required": ["action", "bytes", "video_ids", "requires_archive_root"],
+      "additionalProperties": false,
+      "properties": {
+        "action": { "$ref": "#/$defs/ReclaimAction" },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "video_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/uuid" } },
+        "requires_archive_root": { "type": "boolean" }
+      }
+    },
+    "ReclaimRequest": {
+      "type": "object",
+      "required": ["action"],
+      "additionalProperties": false,
+      "properties": {
+        "action": { "$ref": "#/$defs/ReclaimAction" },
+        "video_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/uuid" }, "uniqueItems": true }
+      }
+    },
+    "BundleExportCreate": {
+      "type": "object",
+      "required": ["video_ids", "include_originals"],
+      "additionalProperties": false,
+      "properties": {
+        "video_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/uuid" }, "minItems": 1, "maxItems": 200, "uniqueItems": true },
+        "include_originals": { "type": "boolean" },
+        "include_notes": { "description": "ADR-0025: personal notes travel only when this is true", "type": "boolean", "default": false }
+      }
+    },
+    "BundleExport": {
+      "type": "object",
+      "required": ["bundle_id", "status", "job_id", "video_count", "size_bytes", "download_url", "created_at", "expires_at"],
+      "additionalProperties": false,
+      "properties": {
+        "bundle_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "status": { "enum": ["building", "ready", "failed", "expired"] },
+        "job_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "video_count": { "type": "integer", "minimum": 1 },
+        "size_bytes": { "type": ["integer", "null"], "minimum": 0 },
+        "download_url": { "type": ["string", "null"] },
+        "created_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+        "expires_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" }
+      }
+    },
+    "SetupStatus": {
+      "type": "object",
+      "required": ["setup_complete", "checks", "models"],
+      "additionalProperties": false,
+      "properties": {
+        "setup_complete": { "type": "boolean" },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["check", "status", "detail", "fix"],
+            "additionalProperties": false,
+            "properties": {
+              "check": { "type": "string" },
+              "status": { "enum": ["ok", "warn", "fail"] },
+              "detail": { "type": ["string", "null"] },
+              "fix": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["model_key", "role", "present", "size_bytes", "gated"],
+            "additionalProperties": false,
+            "properties": {
+              "model_key": { "type": "string" },
+              "role": { "$ref": "#/$defs/ModelInfo/properties/role" },
+              "present": { "type": "boolean" },
+              "size_bytes": { "type": ["integer", "null"], "minimum": 0 },
+              "gated": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "ModelSetupRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hf_token": { "type": ["string", "null"], "maxLength": 200, "writeOnly": true }
+      }
+    },
+    "BackupRun": {
+      "type": "object",
+      "required": ["run_id", "job_id", "status", "started_at", "finished_at", "set_name", "files_total", "bytes_new", "bytes_total", "error"],
+      "additionalProperties": false,
+      "properties": {
+        "run_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "job_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "status": { "enum": ["running", "succeeded", "failed"] },
+        "started_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+        "finished_at": { "$ref": "#/$defs/NullableTimestamp" },
+        "set_name": { "type": ["string", "null"], "pattern": "^[0-9]{8}T[0-9]{6}Z$" },
+        "files_total": { "type": ["integer", "null"], "minimum": 0 },
+        "bytes_new": { "type": ["integer", "null"], "minimum": 0 },
+        "bytes_total": { "type": ["integer", "null"], "minimum": 0 },
+        "error": { "$ref": "#/$defs/NullableError" }
+      }
+    },
+    "DiagnosticsResult": {
+      "type": "object",
+      "required": ["diagnostics_id", "download_url", "size_bytes", "created_at", "expires_at"],
+      "additionalProperties": false,
+      "properties": {
+        "diagnostics_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "download_url": { "type": "string" },
+        "size_bytes": { "type": "integer", "minimum": 0 },
+        "created_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+        "expires_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" }
+      }
+    },
+    "SseEventType": {
+      "enum": ["status_changed", "stage_started", "stage_progress", "stage_finished", "retry_scheduled", "lease_waiting", "lease_acquired", "duplicate_detected", "near_duplicate_detected", "awaiting_input", "input_received", "error", "qa_progress", "qa_completed", "qa_failed", "qa_partial", "storage_warning"]
+    },
+    "SseEvent": {
+      "type": "object",
+      "required": ["id", "type", "created_at", "video_id", "job_id", "intake_id", "turn_id", "data"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "integer", "minimum": 1 },
+        "type": { "$ref": "#/$defs/SseEventType" },
+        "created_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+        "video_id": { "$ref": "#/$defs/NullableUuid" },
+        "job_id": { "$ref": "#/$defs/NullableUuid" },
+        "intake_id": { "$ref": "#/$defs/NullableUuid" },
+        "turn_id": { "$ref": "#/$defs/NullableUuid" },
+        "data": { "type": "object" }
+      }
+    }
+  }
+}

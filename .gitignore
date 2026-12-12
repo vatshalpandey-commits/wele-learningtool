@@ -1,0 +1,48 @@
+# Runtime data. The contents of local-storage/ are never committed; the folder itself stays.
+local-storage/*
+!local-storage/.gitkeep
+
+# Secrets and local configuration (copy .env.example to .env)
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+
+# Databases and model caches / weights
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+.cache/
+hf_cache/
+huggingface/
+/models/
+*.safetensors
+*.gguf
+*.ckpt
+*.onnx
+*.pt
+*.pth
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+
+# Playwright
+app/frontend/e2e/.media/
+app/frontend/test-results/
+app/frontend/playwright-report/

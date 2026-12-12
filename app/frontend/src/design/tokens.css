@@ -1,0 +1,53 @@
+/* The design tokens of ADR-0021 (AUDIT_AND_UI_BLUEPRINT 5.1 and 5.2). The light palette is locked to the reference;
+   the dark palette is derived (decision D2). The only colour literals in the source live in this file; components use the
+   utilities of the @theme block. scripts/contrast.mjs checks every pair. */
+@import "tailwindcss";
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/inter/latin-700.css";
+@import "@fontsource/noto-sans-devanagari/devanagari-400.css";
+@import "@fontsource/noto-sans-devanagari/devanagari-600.css";
+@import "@fontsource/noto-sans-devanagari/devanagari-700.css";
+@import "@fontsource/noto-sans-tamil/tamil-400.css";
+@import "@fontsource/noto-sans-tamil/tamil-600.css";
+@import "@fontsource/noto-sans-tamil/tamil-700.css";
+@import "@fontsource/noto-sans-malayalam/malayalam-400.css";
+@import "@fontsource/noto-sans-malayalam/malayalam-600.css";
+@import "@fontsource/noto-sans-malayalam/malayalam-700.css";
+@import "@fontsource/noto-sans-mono/latin-400.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --canvas: #FFFFFF; --surface: #F8F9F8; --ink: #222423; --body: #525654; --label: #3A3D3B;
+  --accent: #12B74B; --accent-text: #0A7A31; --cta: #2C2E2D; --cta-hover: #181918; --on-cta: #FFFFFF;
+  --rule-strong: #222423; --rule: #E5E7EB; --control: #8A8F8C; --danger: #B42318; --warning: #8A5A00;
+  --scrim: rgb(34 36 35 / 0.45);
+  --stage: #000000;         /* behind the video and its full-screen controls (5.6.11), both themes */
+  --bar-h: 64px;            /* top bar */
+  --gutter: 24px;           /* page side padding; 48px from 1024px */
+  --page-max: 1200px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.dark {
+  --canvas: #161817; --surface: #1E201F; --ink: #F2F3F2; --body: #B4B8B6; --label: #D0D3D1;
+  --accent: #12B74B; --accent-text: #2FD067; --cta: #F2F3F2; --cta-hover: #FFFFFF; --on-cta: #161817;
+  --rule-strong: #F2F3F2; --rule: #2E3130; --control: #7A807D; --danger: #FF8A7A; --warning: #E5B454;
+  --scrim: rgb(0 0 0 / 0.6);
+}
+@media (min-width: 1024px) { :root { --gutter: 48px; } }
+
+@theme inline {
+  --color-canvas: var(--canvas); --color-surface: var(--surface); --color-ink: var(--ink);
+  --color-body: var(--body); --color-label: var(--label); --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text); --color-cta: var(--cta); --color-cta-hover: var(--cta-hover);
+  --color-on-cta: var(--on-cta); --color-rule-strong: var(--rule-strong); --color-rule: var(--rule);
+  --color-control: var(--control); --color-danger: var(--danger); --color-warning: var(--warning);
+  --color-stage: var(--stage);
+  --radius-sm: 6px;   /* thumbnails, video, code blocks */
+  --radius-md: 10px;  /* buttons, inputs */
+  --radius-lg: 12px;  /* dialogs */
+  --font-sans: "Inter", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Malayalam", system-ui, sans-serif;
+  --font-mono: "Noto Sans Mono", ui-monospace, monospace;
+}

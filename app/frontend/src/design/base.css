@@ -1,0 +1,32 @@
+/* Global element styles and the type classes of ADR-0021 (AUDIT_AND_UI_BLUEPRINT 5.2 and 5.3). Imported after
+   tokens.css, which declares the cascade layers. */
+@layer base {
+  * { border-color: var(--rule); }
+  html { font-family: var(--font-sans); font-size: 100%; }
+  body { margin: 0; background: var(--canvas); color: var(--body); font-size: 1rem; line-height: 1.6; }
+  h1, h2, h3, h4 { color: var(--ink); margin: 0; }
+  :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  [lang="hi"], [lang="ta"], [lang="ml"] { line-height: 1.7; letter-spacing: 0 !important; }
+  button, a, [role="tab"], [role="menuitem"] { transition: background-color 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease); }
+  @media (pointer: coarse) {
+    button:not(.inline-target):not([role="switch"]), [role="tab"], [role="menuitem"], select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { min-height: 44px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+}
+@layer components {
+  .t-display { font-size: clamp(2.25rem, 4.2vw, 3.5rem); font-weight: 700; line-height: 1.12; letter-spacing: -0.03em; color: var(--ink); }
+  .t-display em { font-style: normal; color: var(--accent); }
+  .t-page    { font-size: clamp(1.75rem, 3vw, 2.5rem); font-weight: 700; line-height: 1.12; letter-spacing: -0.03em; color: var(--ink); }
+  .t-page em { font-style: normal; color: var(--accent); }
+  .t-title   { font-size: 1.25rem; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; color: var(--ink); }
+  .t-row     { font-size: 1.125rem; font-weight: 600; line-height: 1.35; color: var(--ink); }
+  .t-body    { font-size: 1rem; font-weight: 400; line-height: 1.6; color: var(--body); max-width: 60ch; }
+  .t-small   { font-size: 0.875rem; font-weight: 400; line-height: 1.5; color: var(--body); }
+  .t-eyebrow { font-size: 0.75rem; font-weight: 600; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase; color: var(--label); }
+  .t-mono    { font-family: var(--font-mono); font-size: 0.8125rem; }
+  .tabular   { font-variant-numeric: tabular-nums; }
+  .h-screen-below-bar { height: calc(100dvh - var(--bar-h)); }
+  .page { width: 100%; max-width: var(--page-max); margin-inline: auto; padding-inline: var(--gutter); }
+  /* A scroll area inside a panel (the question list, ADR-0031): a thin bar in the rule colour, not the system's wide one */
+  .scroll-thin { scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+}

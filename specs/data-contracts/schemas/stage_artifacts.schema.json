@@ -1,0 +1,527 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wele.local/schemas/stage_artifacts.schema.json",
+  "title": "WeLe stage artifact (I5)",
+  "description": "Envelope plus type-specific data for every stage artifact under local-storage/artifacts/. Phase 2, accepted 2026-11-04 (ADR-0005). asr_corrections was added in Phase 3 (ADR-0006, ADR-0007). chapters was added in Phase 4 (ADR-0008, ADR-0009).",
+  "type": "object",
+  "required": ["artifact_type", "schema_version", "artifact_id", "video_id", "variant", "created_at", "producer", "inputs", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "artifact_type": { "$ref": "common.schema.json#/$defs/artifact_type" },
+    "schema_version": { "const": "1.0" },
+    "artifact_id": { "$ref": "common.schema.json#/$defs/uuid" },
+    "video_id": { "$ref": "common.schema.json#/$defs/uuid" },
+    "variant": { "enum": ["", "en", "hi", "ta", "ml"] },
+    "created_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" },
+    "producer": {
+      "type": "object",
+      "required": ["model_ref", "params_hash", "pipeline_version"],
+      "additionalProperties": false,
+      "properties": {
+        "model_ref": {
+          "oneOf": [
+            { "$ref": "common.schema.json#/$defs/model_ref" },
+            { "type": "null" }
+          ]
+        },
+        "params_hash": { "$ref": "common.schema.json#/$defs/sha256" },
+        "pipeline_version": { "$ref": "common.schema.json#/$defs/pipeline_version" }
+      }
+    },
+    "inputs": {
+      "type": "array",
+      "items": { "$ref": "common.schema.json#/$defs/uuid" },
+      "uniqueItems": true
+    },
+    "data": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "artifact_type": { "const": "probe" } } },
+      "then": { "properties": { "data": { "$ref": "#/$defs/probe" } } }
+    },
+    {
+      "if": { "properties": { "artifact_type": { "const": "vad_lid" } } },
+      "then": { "properties": { "data": { "$ref": "#/$defs/vad_lid" } } }
+    },
+    {
+      "if": { "properties": { "artifact_type": { "const": "asr_segments" } } },
+      "then": { "properties": { "data": { "$ref": "#/$defs/asr_segments" } } }
+    },
+    {
+      "if": { "properties": { "artifact_type": { "const": "frames" } } },
+      "then": { "properties": { "data": { "$ref": "#/$defs/frames" } } }
+    },
+    {
+      "if": { "properties": { "artifact_type": { "const": "ocr" } } },
+      "then": { "properties": { "data": { "$ref": "#/$defs/ocr" } } }
+    },
+    {
+      "if": { "properties": { "artifact_type": { "const": "visual_descriptions" } } },
+      "then": { "properties": { "data": { "$ref": "#/$defs/visual_descriptions" } } }
+    },
+    {
+      "if": { "properties": { "artifact_type": { "const": "pivot" } } },
+      "then": { "properties": { "data": { "$ref": "#/$defs/pivot" } } }
+    },
+    {
+      "if": { "properties": { "artifact_type": { "const": "records" } } },
+      "then": { "properties": { "data": { "$ref": "#/$defs/records" } } }
+    },
+    {
+      "if": { "properties": { "artifact_type": { "const": "transcript_translation" } } },
+      "then": {
+        "properties": {
+          "data": { "$ref": "#/$defs/transcript_translation" },
+          "variant": { "enum": ["en", "hi", "ta", "ml"] }
+        }
+      },
+      "else": {
+        "if": { "properties": { "artifact_type": { "const": "chapters" } } },
+        "then": {
+          "properties": {
+            "data": { "$ref": "#/$defs/chapters" },
+            "variant": { "enum": ["", "hi", "ta", "ml"] }
+          }
+        },
+        "else": {
+          "properties": { "variant": { "const": "" } }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "artifact_type": { "const": "manifest" } } },
+      "then": { "properties": { "data": { "$ref": "#/$defs/manifest" } } }
+    },
+    {
+      "if": { "properties": { "artifact_type": { "const": "asr_corrections" } } },
+      "then": { "properties": { "data": { "$ref": "#/$defs/asr_corrections" } } }
+    }
+  ],
+  "$defs": {
+    "span": {
+      "type": "object",
+      "required": ["start", "end"],
+      "additionalProperties": false,
+      "properties": {
+        "start": { "$ref": "common.schema.json#/$defs/seconds" },
+        "end": { "$ref": "common.schema.json#/$defs/seconds" }
+      }
+    },
+    "nullable_probability": {
+      "oneOf": [
+        { "$ref": "common.schema.json#/$defs/probability" },
+        { "type": "null" }
+      ]
+    },
+    "language_probs": {
+      "type": "object",
+      "required": ["en", "hi", "ta", "ml"],
+      "additionalProperties": false,
+      "properties": {
+        "en": { "$ref": "common.schema.json#/$defs/probability" },
+        "hi": { "$ref": "common.schema.json#/$defs/probability" },
+        "ta": { "$ref": "common.schema.json#/$defs/probability" },
+        "ml": { "$ref": "common.schema.json#/$defs/probability" }
+      }
+    },
+    "language_shares": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "en": { "$ref": "common.schema.json#/$defs/probability" },
+        "hi": { "$ref": "common.schema.json#/$defs/probability" },
+        "ta": { "$ref": "common.schema.json#/$defs/probability" },
+        "ml": { "$ref": "common.schema.json#/$defs/probability" }
+      }
+    },
+    "probe": {
+      "type": "object",
+      "required": ["duration_s", "container", "size_bytes", "video", "audio", "playback_strategy"],
+      "additionalProperties": false,
+      "properties": {
+        "duration_s": { "type": "number", "exclusiveMinimum": 0 },
+        "container": { "type": "string", "minLength": 1 },
+        "size_bytes": { "type": "integer", "minimum": 1 },
+        "video": {
+          "type": "object",
+          "required": ["codec", "width", "height", "fps"],
+          "additionalProperties": false,
+          "properties": {
+            "codec": { "type": "string", "minLength": 1 },
+            "width": { "type": "integer", "minimum": 1 },
+            "height": { "type": "integer", "minimum": 1 },
+            "fps": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "audio": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["codec", "channels", "sample_rate"],
+              "additionalProperties": false,
+              "properties": {
+                "codec": { "type": "string", "minLength": 1 },
+                "channels": { "type": "integer", "minimum": 1 },
+                "sample_rate": { "type": "integer", "minimum": 1 }
+              }
+            }
+          ]
+        },
+        "playback_strategy": { "enum": ["original", "remux", "transcode"] }
+      }
+    },
+    "vad_lid": {
+      "type": "object",
+      "required": ["speech_regions", "chunks", "language_shares"],
+      "additionalProperties": false,
+      "properties": {
+        "speech_regions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/span" }
+        },
+        "chunks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["chunk_id", "start", "end", "language", "language_probs"],
+            "additionalProperties": false,
+            "properties": {
+              "chunk_id": { "type": "string", "pattern": "^c_[0-9]{5,}$" },
+              "start": { "$ref": "common.schema.json#/$defs/seconds" },
+              "end": { "$ref": "common.schema.json#/$defs/seconds" },
+              "language": { "$ref": "common.schema.json#/$defs/language" },
+              "language_probs": { "$ref": "#/$defs/language_probs" }
+            }
+          }
+        },
+        "language_shares": { "$ref": "#/$defs/language_shares" }
+      }
+    },
+    "asr_segments": {
+      "type": "object",
+      "required": ["segments"],
+      "additionalProperties": false,
+      "properties": {
+        "segments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["segment_id", "start", "end", "language", "script", "text", "engine", "confidence"],
+            "additionalProperties": false,
+            "properties": {
+              "segment_id": { "$ref": "common.schema.json#/$defs/segment_id" },
+              "start": { "$ref": "common.schema.json#/$defs/seconds" },
+              "end": { "$ref": "common.schema.json#/$defs/seconds" },
+              "language": { "$ref": "common.schema.json#/$defs/language" },
+              "script": { "$ref": "common.schema.json#/$defs/script" },
+              "text": { "type": "string", "minLength": 1 },
+              "engine": { "enum": ["whisper", "indicconformer"] },
+              "confidence": { "$ref": "#/$defs/nullable_probability" },
+              "words": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["w", "start", "end"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "w": { "type": "string" },
+                    "start": { "$ref": "common.schema.json#/$defs/seconds" },
+                    "end": { "$ref": "common.schema.json#/$defs/seconds" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "frames": {
+      "type": "object",
+      "required": ["gating", "frames"],
+      "additionalProperties": false,
+      "properties": {
+        "gating": {
+          "type": "object",
+          "description": "Gating parameters in force (exact rule defined in Phase 3, WF-02).",
+          "required": ["interval_s", "scene_detector"],
+          "properties": {
+            "interval_s": { "type": "number", "exclusiveMinimum": 0 },
+            "scene_detector": { "type": "string", "minLength": 1 }
+          }
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["frame_id", "capture_ts", "span_start", "span_end", "image_ref", "thumb_ref", "phash", "ssim_to_previous", "origin"],
+            "additionalProperties": false,
+            "properties": {
+              "frame_id": { "$ref": "common.schema.json#/$defs/frame_id" },
+              "capture_ts": { "$ref": "common.schema.json#/$defs/seconds" },
+              "span_start": { "$ref": "common.schema.json#/$defs/seconds" },
+              "span_end": { "$ref": "common.schema.json#/$defs/seconds" },
+              "image_ref": { "$ref": "common.schema.json#/$defs/media_path" },
+              "thumb_ref": { "$ref": "common.schema.json#/$defs/media_path" },
+              "phash": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+              "ssim_to_previous": { "$ref": "#/$defs/nullable_probability" },
+              "origin": { "enum": ["scene", "interval"] }
+            }
+          }
+        }
+      }
+    },
+    "ocr": {
+      "type": "object",
+      "required": ["frames"],
+      "additionalProperties": false,
+      "properties": {
+        "frames": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["frame_id", "engine", "lines", "full_text", "language", "script", "cross_check"],
+            "additionalProperties": false,
+            "properties": {
+              "frame_id": { "$ref": "common.schema.json#/$defs/frame_id" },
+              "engine": { "enum": ["surya", "tesseract"] },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["text", "bbox", "confidence"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": { "type": "string" },
+                    "bbox": {
+                      "type": "array",
+                      "items": { "type": "number", "minimum": 0 },
+                      "minItems": 4,
+                      "maxItems": 4
+                    },
+                    "confidence": { "$ref": "#/$defs/nullable_probability" }
+                  }
+                }
+              },
+              "full_text": { "type": "string" },
+              "language": { "$ref": "common.schema.json#/$defs/language" },
+              "script": { "$ref": "common.schema.json#/$defs/script" },
+              "cross_check": {
+                "oneOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "required": ["engine", "agreement"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "engine": { "const": "tesseract" },
+                      "agreement": { "$ref": "common.schema.json#/$defs/probability" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "visual_descriptions": {
+      "type": "object",
+      "required": ["frames"],
+      "additionalProperties": false,
+      "properties": {
+        "frames": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["frame_id", "visual_kind", "description_en", "quoted_terms", "code_text"],
+            "additionalProperties": false,
+            "properties": {
+              "frame_id": { "$ref": "common.schema.json#/$defs/frame_id" },
+              "visual_kind": { "$ref": "common.schema.json#/$defs/visual_kind" },
+              "description_en": { "type": "string", "minLength": 1 },
+              "quoted_terms": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "code_text": {
+                "oneOf": [
+                  { "type": "string", "minLength": 1 },
+                  { "type": "null" }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "pivot": {
+      "type": "object",
+      "required": ["items"],
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["item_kind", "item_id", "source_language", "text_en", "status"],
+            "additionalProperties": false,
+            "properties": {
+              "item_kind": { "enum": ["segment", "ocr_frame"] },
+              "item_id": { "type": "string", "pattern": "^(s|kf)_[0-9]{5,}$" },
+              "source_language": { "$ref": "common.schema.json#/$defs/language" },
+              "text_en": { "type": "string" },
+              "status": { "$ref": "common.schema.json#/$defs/pivot_status" }
+            }
+          }
+        }
+      }
+    },
+    "records": {
+      "type": "object",
+      "required": ["chunking", "records"],
+      "additionalProperties": false,
+      "properties": {
+        "chunking": {
+          "type": "object",
+          "description": "Chunking parameters in force (policy defined in Phase 3, WF-01)."
+        },
+        "records": {
+          "type": "array",
+          "items": { "$ref": "vector_record.schema.json#/$defs/payload" }
+        }
+      }
+    },
+    "transcript_translation": {
+      "type": "object",
+      "required": ["target_language", "lines"],
+      "additionalProperties": false,
+      "properties": {
+        "target_language": { "$ref": "common.schema.json#/$defs/single_language" },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["segment_id", "start", "end", "text"],
+            "additionalProperties": false,
+            "properties": {
+              "segment_id": { "$ref": "common.schema.json#/$defs/segment_id" },
+              "start": { "$ref": "common.schema.json#/$defs/seconds" },
+              "end": { "$ref": "common.schema.json#/$defs/seconds" },
+              "text": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "chapters": {
+      "type": "object",
+      "required": ["language", "video_summary", "chapters"],
+      "additionalProperties": false,
+      "properties": {
+        "language": { "$ref": "common.schema.json#/$defs/single_language" },
+        "video_summary": { "type": "string", "minLength": 1 },
+        "chapters": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["chapter_id", "start", "end", "title", "summary", "frame_ids"],
+            "additionalProperties": false,
+            "properties": {
+              "chapter_id": { "type": "string", "pattern": "^ch_[0-9]{3,}$" },
+              "start": { "$ref": "common.schema.json#/$defs/seconds" },
+              "end": { "$ref": "common.schema.json#/$defs/seconds" },
+              "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "summary": { "type": "string", "minLength": 1, "maxLength": 600 },
+              "frame_ids": {
+                "type": "array",
+                "items": { "$ref": "common.schema.json#/$defs/frame_id" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "asr_corrections": {
+      "type": "object",
+      "required": ["corrections"],
+      "additionalProperties": false,
+      "properties": {
+        "corrections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["segment_id", "original_text", "corrected_text", "corrected_at"],
+            "additionalProperties": false,
+            "properties": {
+              "segment_id": { "$ref": "common.schema.json#/$defs/segment_id" },
+              "original_text": { "type": "string" },
+              "corrected_text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+              "corrected_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" }
+            }
+          }
+        }
+      }
+    },
+    "manifest": {
+      "type": "object",
+      "required": ["video", "current"],
+      "additionalProperties": false,
+      "properties": {
+        "video": {
+          "type": "object",
+          "required": ["sha256", "source_type", "original_filename", "title", "size_bytes", "original_path", "registered_at"],
+          "additionalProperties": false,
+          "properties": {
+            "sha256": { "$ref": "common.schema.json#/$defs/sha256" },
+            "source_type": { "enum": ["upload", "youtube"] },
+            "original_filename": { "type": "string", "minLength": 1 },
+            "title": { "type": "string", "minLength": 1 },
+            "source_url": { "type": ["string", "null"] },
+            "youtube_id": { "type": ["string", "null"] },
+            "size_bytes": { "type": "integer", "minimum": 1 },
+            "original_path": { "$ref": "common.schema.json#/$defs/media_path" },
+            "playback_path": {
+              "oneOf": [
+                { "$ref": "common.schema.json#/$defs/media_path" },
+                { "type": "null" }
+              ]
+            },
+            "audio_path": {
+              "oneOf": [
+                { "$ref": "common.schema.json#/$defs/logical_path" },
+                { "type": "null" }
+              ]
+            },
+            "poster_path": {
+              "oneOf": [
+                { "$ref": "common.schema.json#/$defs/media_path" },
+                { "type": "null" }
+              ]
+            },
+            "registered_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" }
+          }
+        },
+        "current": {
+          "type": "object",
+          "description": "Current artifact per type; transcript translations are keyed transcript_translation:<language>.",
+          "propertyNames": {
+            "pattern": "^(probe|vad_lid|asr_segments|asr_corrections|frames|ocr|visual_descriptions|pivot|records|chapters|chapters:(hi|ta|ml)|transcript_translation:(en|hi|ta|ml))$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": ["artifact_id", "path", "sha256"],
+            "additionalProperties": false,
+            "properties": {
+              "artifact_id": { "$ref": "common.schema.json#/$defs/uuid" },
+              "path": { "$ref": "common.schema.json#/$defs/logical_path" },
+              "sha256": { "$ref": "common.schema.json#/$defs/sha256" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

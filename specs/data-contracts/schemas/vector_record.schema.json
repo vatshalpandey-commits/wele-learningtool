@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wele.local/schemas/vector_record.schema.json",
+  "title": "WeLe vector record (Qdrant point)",
+  "description": "One point in the Qdrant collection alias video_chunks. The brief's mandatory 'embedding' field is the named vector dense_orig. The point id must equal payload.record_id. Phase 2, accepted 2026-11-04 (ADR-0005). spoken_context_en was added in Phase 4 (ADR-0008, ADR-0009).",
+  "type": "object",
+  "required": ["id", "vector", "payload"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/uuid" },
+    "vector": {
+      "type": "object",
+      "required": ["dense_orig", "sparse_orig"],
+      "additionalProperties": false,
+      "properties": {
+        "dense_orig": { "$ref": "#/$defs/dense_vector" },
+        "sparse_orig": { "$ref": "#/$defs/sparse_vector" },
+        "dense_en": { "$ref": "#/$defs/dense_vector" },
+        "sparse_en": { "$ref": "#/$defs/sparse_vector" }
+      }
+    },
+    "payload": { "$ref": "#/$defs/payload" }
+  },
+  "if": {
+    "properties": {
+      "payload": {
+        "properties": { "pivot_status": { "const": "failed" } }
+      }
+    }
+  },
+  "then": true,
+  "else": {
+    "properties": {
+      "vector": { "required": ["dense_orig", "sparse_orig", "dense_en", "sparse_en"] }
+    }
+  },
+  "$defs": {
+    "dense_vector": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 1024,
+      "maxItems": 1024
+    },
+    "sparse_vector": {
+      "type": "object",
+      "required": ["indices", "values"],
+      "additionalProperties": false,
+      "properties": {
+        "indices": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0 },
+          "uniqueItems": true
+        },
+        "values": {
+          "type": "array",
+          "items": { "type": "number" }
+        }
+      }
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "record_id",
+        "video_id",
+        "content_type",
+        "start_timestamp",
+        "start_timestamp_hms",
+        "end_timestamp",
+        "end_timestamp_hms",
+        "language",
+        "languages",
+        "script",
+        "content_text",
+        "content_text_en",
+        "pivot_status",
+        "source_reference",
+        "video_ref",
+        "chunk_index",
+        "producer_model",
+        "embed_model",
+        "artifact_id",
+        "pipeline_version",
+        "created_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "record_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "video_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "content_type": { "$ref": "common.schema.json#/$defs/content_type" },
+        "start_timestamp": { "$ref": "common.schema.json#/$defs/seconds" },
+        "start_timestamp_hms": { "$ref": "common.schema.json#/$defs/hms" },
+        "end_timestamp": { "$ref": "common.schema.json#/$defs/seconds" },
+        "end_timestamp_hms": { "$ref": "common.schema.json#/$defs/hms" },
+        "language": { "$ref": "common.schema.json#/$defs/language" },
+        "languages": {
+          "type": "array",
+          "items": { "$ref": "common.schema.json#/$defs/single_language" },
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true
+        },
+        "script": { "$ref": "common.schema.json#/$defs/script" },
+        "content_text": { "type": "string", "minLength": 1, "maxLength": 6000 },
+        "content_text_en": { "type": "string", "maxLength": 6000 },
+        "pivot_status": { "$ref": "common.schema.json#/$defs/pivot_status" },
+        "source_reference": { "$ref": "common.schema.json#/$defs/media_path" },
+        "video_ref": { "$ref": "common.schema.json#/$defs/media_path" },
+        "frame_id": { "$ref": "common.schema.json#/$defs/frame_id" },
+        "frame_ref": { "$ref": "common.schema.json#/$defs/media_path" },
+        "visual_kind": { "$ref": "common.schema.json#/$defs/visual_kind" },
+        "spoken_context_en": { "type": ["string", "null"], "maxLength": 1200 },
+        "segment_refs": {
+          "type": "array",
+          "items": { "$ref": "common.schema.json#/$defs/segment_id" },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "chunk_index": { "type": "integer", "minimum": 0 },
+        "confidence": {
+          "oneOf": [
+            { "$ref": "common.schema.json#/$defs/probability" },
+            { "type": "null" }
+          ]
+        },
+        "producer_model": { "$ref": "common.schema.json#/$defs/model_ref" },
+        "pivot_model": {
+          "oneOf": [
+            { "$ref": "common.schema.json#/$defs/model_ref" },
+            { "type": "null" }
+          ]
+        },
+        "embed_model": { "$ref": "common.schema.json#/$defs/model_ref" },
+        "artifact_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "pipeline_version": { "$ref": "common.schema.json#/$defs/pipeline_version" },
+        "created_at": { "$ref": "common.schema.json#/$defs/utc_timestamp" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "content_type": { "const": "audio_transcript" } } },
+          "then": { "required": ["segment_refs"] }
+        },
+        {
+          "if": { "properties": { "content_type": { "enum": ["visual_description", "ocr_text"] } } },
+          "then": { "required": ["frame_id", "frame_ref"] }
+        },
+        {
+          "if": { "properties": { "content_type": { "const": "visual_description" } } },
+          "then": { "required": ["visual_kind"] }
+        },
+        {
+          "if": { "properties": { "language": { "const": "mixed" } } },
+          "then": { "properties": { "languages": { "minItems": 2 } } },
+          "else": { "properties": { "languages": { "maxItems": 1 } } }
+        },
+        {
+          "if": { "properties": { "pivot_status": { "const": "failed" } } },
+          "then": true,
+          "else": { "properties": { "content_text_en": { "minLength": 1 } } }
+        }
+      ]
+    }
+  }
+}

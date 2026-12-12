@@ -1,0 +1,3 @@
+# Keep text files LF in the working tree on every platform. `wele contracts check`
+# compares regenerated code byte for byte, so Windows autocrlf must not rewrite it.
+* text=auto eol=lf
